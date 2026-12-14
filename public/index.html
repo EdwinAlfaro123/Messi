@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>La vitrina de Messi</title>
+    <meta name="description" content="Abre la vitrina y mira de cerca los 19 trofeos de Lionel Messi en 3D." />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/young-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      @font-face {
+        font-family: 'Young Serif';
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url('/fonts/young-serif-latin-400-normal.woff2') format('woff2');
+      }
+      @font-face {
+        font-family: 'Hanken Grotesk Variable';
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+        src: url('/fonts/hanken-grotesk-latin-wght-normal.woff2') format('woff2-variations');
+      }
+      :root {
+        --negro: #000000;
+        --hueso: #efe7d8;
+        --ceniza: #a89d8c;
+        --laton: #d8a94e;
+        --nogal: #4a2c1a;
+        --bombilla: #ffd6a0;
+        --laton-claro: #e6bb69;
+        --ceniza-oscura: #5c5447;
+        --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+        --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+        --margen: clamp(20px, 5vw, 72px);
+      }
+      html, body {
+        margin: 0;
+        overflow-x: clip;
+        background: var(--negro);
+        color: var(--hueso);
+        color-scheme: dark;
+        -webkit-text-size-adjust: 100%;
+        scrollbar-gutter: stable;
+        scrollbar-width: thin;
+        scrollbar-color: var(--ceniza-oscura) var(--negro);
+      }
+      ::selection { background: var(--laton); color: var(--negro); }
+      body {
+        font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      #root {
+        display: flex;
+        flex-direction: column;
+        min-height: 100%;
+      }
+      :focus-visible {
+        outline: 2px solid var(--laton) !important;
+        outline-offset: 4px !important;
+      }
+      [data-vitrina~='boton'] {
+        transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      [data-vitrina~='boton']:active { transform: scale(0.97); }
+      [data-vitrina='trofeo'] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: transparent;
+        cursor: pointer;
+        visibility: hidden;
+        -webkit-tap-highlight-color: transparent;
+      }
+      [data-vitrina='trofeo'][data-on='1'] { visibility: visible; }
+      [data-vitrina='etiqueta'] {
+        position: absolute;
+        left: 0;
+        top: 0;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms var(--ease-out);
+        white-space: nowrap;
+      }
+      [data-vitrina='etiqueta'][data-on='1'] { opacity: 1; }
+      [data-vitrina~='boton']:disabled { opacity: 0.4; cursor: default; }
+      @media (hover: hover) and (pointer: fine) {
+        [data-vitrina~='primario']:hover { background-color: var(--laton-claro) !important; }
+        [data-vitrina~='secundario']:hover { color: var(--laton) !important; }
+      }
+      /* primer pintado: mismas medidas que el Hero de React */
+      .pre { position: relative; height: 100svh; overflow: hidden; background: var(--negro); }
+      .pre-hero {
+        position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 46%;
+        box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+        padding: 0 var(--margen); gap: 24px;
+      }
+      .pre h1 {
+        margin: 0; font: 400 clamp(44px, 8vw, 96px) / 0.98 'Young Serif', Georgia, serif;
+        letter-spacing: -0.02em; color: var(--hueso); text-wrap: balance;
+      }
+      .pre p { margin: 0; font-size: clamp(17px, 1.6vw, 22px); line-height: 1.45; max-width: 36ch; color: var(--hueso); }
+      .pre-btn {
+        align-self: flex-start; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
+        min-height: 52px; padding: 0 30px; border-radius: 999px; background: var(--laton);
+        border: 0; font: 600 17px 'Hanken Grotesk Variable', system-ui, sans-serif; color: var(--negro); cursor: pointer;
+      }
+      .pre-aviso { color: var(--ceniza); font-size: 15px; }
+      @media (max-width: 819.98px), (max-aspect-ratio: 11/10) {
+        .pre-hero { bottom: auto; right: 0; width: auto; justify-content: flex-start; padding-top: clamp(32px, 9vh, 80px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pre { height: auto; min-height: 100svh; }
+        .pre-hero { position: relative; width: auto; max-width: 900px; padding-top: clamp(32px, 8vh, 80px); padding-bottom: clamp(20px, 4vh, 40px); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        [data-vitrina] { transition: none !important; }
+        [data-vitrina~='boton']:active { transform: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="pre">
+        <div class="pre-hero">
+          <h1>La vitrina de Messi</h1>
+          <p>Ocho Balones de Oro, seis Botas de Oro, cuatro Champions y un Mundial.</p>
+          <button type="button" class="pre-btn" onclick="window.__pre=1">Abrir la vitrina</button>
+          <noscript><p class="pre-aviso">Necesitas activar JavaScript para ver la vitrina en 3D.</p></noscript>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
