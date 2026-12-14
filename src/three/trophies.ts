@@ -111,7 +111,7 @@ function prepare(kind: TrophyKind, detail: Detail, scene: THREE.Object3D) {
 
 async function loadOne(kind: TrophyKind, detail: Detail) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(`/models/${kind}-${detail}.glb`);
+  const gltf = await loader.loadAsync(`models/${kind}-${detail}.glb`);
   prepare(kind, detail, gltf.scene);
 }
 

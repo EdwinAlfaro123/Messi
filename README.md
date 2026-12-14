@@ -30,3 +30,7 @@ El orden de la lista (botas, balones, Champions y Mundial) es el de Tab, Anterio
 ## Créditos
 
 Ver `CREDITOS.md` (modelos 3D y licencias).
+
+## Publicar
+
+Cada cambio en `main` se compila y se publica solo en GitHub Pages (`.github/workflows/pages.yml`). En Settings > Pages, la fuente tiene que ser «GitHub Actions». Si cambias el nombre del repositorio, cambia también `baseUrl` en `app.json`.
