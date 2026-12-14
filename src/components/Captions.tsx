@@ -3,6 +3,9 @@ import { C, MARGEN, SANS, SERIF, web } from '../theme';
 
 const STOPS = ['Un Mundial y cuatro Champions', 'Ocho Balones de Oro', 'Seis Botas de Oro', 'Elige un trofeo'];
 
+// enlaces que siguen pulsables aunque el rótulo no reciba clics
+const link = (href: string) => ({ href, hrefAttrs: { target: '_blank', rel: 'noopener' } }) as object;
+
 // rótulos de parada: se muestran y ocultan desde la línea de tiempo (opacidad)
 export function Captions({ setRef }: { setRef: (i: number, el: HTMLElement | null) => void }) {
   return (
@@ -21,7 +24,15 @@ export function Captions({ setRef }: { setRef: (i: number, el: HTMLElement | nul
             <>
               <Text style={s.support}>Pulsa cualquiera para verlo de cerca.</Text>
               <Text style={s.legal}>
-                Homenaje hecho por aficionados, sin relación con los organizadores. Los trofeos son modelos 3D propios.
+                Homenaje hecho por aficionados, sin relación con los organizadores. Modelo del Mundial:{' '}
+                <Text {...link('https://sketchfab.com/3d-models/world-cup-trophy-c4ae2dd470194a81b856ad84620d8beb')} style={s.link}>
+                  World Cup Trophy
+                </Text>
+                , de waimus, adaptado (
+                <Text {...link('https://creativecommons.org/licenses/by-sa/4.0/')} style={s.link}>
+                  CC BY-SA 4.0
+                </Text>
+                ). Bota de Oro: zkiumix.
               </Text>
             </>
           )}
@@ -43,5 +54,6 @@ const s = StyleSheet.create({
   }),
   title: web({ fontFamily: SERIF, fontWeight: '400', color: C.hueso, fontSize: 'clamp(28px, 4.2vw, 56px)', lineHeight: '1.05', letterSpacing: '-0.01em' }),
   support: web({ fontFamily: SANS, color: C.ceniza, fontSize: 17, lineHeight: '1.4' }),
+  link: web({ color: C.ceniza, textDecorationLine: 'underline', pointerEvents: 'auto' }),
   legal: web({ fontFamily: SANS, color: C.ceniza, fontSize: 13, lineHeight: '1.45', maxWidth: '64ch', marginTop: 6 }),
 });

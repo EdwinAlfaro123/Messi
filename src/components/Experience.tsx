@@ -153,7 +153,8 @@ export function Experience() {
           <div ref={(n) => void (e.grab = n)} style={{ ...layer, touchAction: 'none', pointerEvents: 'none' }} />
           <Captions setRef={(i, n) => (e.caps[i] = n)} />
         </View>
-        <Ficha openId={openId} instant={instant} portrait={portrait} onClose={close} onStep={step} />
+        <Ficha openId={openId} instant={instant} portrait={portrait} onClose={close} onStep={step}
+          onUnlock={(id) => stage.current?.unlock(id)} />
       </View>
     </View>
   );

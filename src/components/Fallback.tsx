@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { TROPHIES } from '../data/trophies';
+import { TROPHIES, unlocked } from '../data/trophies';
+import { CodeField } from './CodeField';
 import { C, MARGEN, SANS, SERIF, web } from '../theme';
 import { ENTRADILLA, TITULO } from './Hero';
 
 // sin WebGL: lista legible de los 19 trofeos
 export function Fallback() {
+  const [, bump] = useState(0);
   return (
     <View style={s.page}>
       <Text role="heading" aria-level={1} style={s.h1}>
@@ -12,13 +15,31 @@ export function Fallback() {
       </Text>
       <Text style={s.lead}>{ENTRADILLA}</Text>
       <View role="list" style={s.list}>
-        {TROPHIES.map((t) => (
+        {TROPHIES.map((t, i) => (
           <View key={t.id} role="listitem" style={s.item}>
-            <Text role="heading" aria-level={2} style={s.title}>
-              {t.title}
-            </Text>
-            <Text style={s.fact}>{t.fact}</Text>
-            <Text style={s.desc}>{t.description}</Text>
+            {unlocked.has(t.id) ? (
+              <>
+                <Text role="heading" aria-level={2} style={s.title}>
+                  {t.title}
+                </Text>
+                <Text style={s.fact}>{t.fact}</Text>
+                <Text style={s.desc}>{t.description}</Text>
+              </>
+            ) : (
+              <>
+                <Text role="heading" aria-level={2} style={s.title}>
+                  {`Trofeo ${i + 1} de ${TROPHIES.length}`}
+                </Text>
+                <Text style={s.desc}>Escribe el código de cuatro cifras para verlo.</Text>
+                <CodeField
+                  code={t.code}
+                  onSuccess={() => {
+                    unlocked.add(t.id);
+                    bump((n) => n + 1);
+                  }}
+                />
+              </>
+            )}
           </View>
         ))}
       </View>

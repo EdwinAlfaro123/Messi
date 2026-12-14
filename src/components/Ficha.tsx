@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { TROPHIES } from '../data/trophies';
+import { TROPHIES, unlocked } from '../data/trophies';
+import { CodeField } from './CodeField';
 import { C, MARGEN, SANS, SERIF, reduced, web } from '../theme';
 
 interface Props {
@@ -9,16 +10,21 @@ interface Props {
   portrait: boolean;
   onClose: () => void;
   onStep: (dir: 1 | -1) => void;
+  onUnlock: (id: string) => void;
 }
 
 const bt = (name: string) => ({ dataSet: { vitrina: 'boton ' + name } }) as object;
 
-export function Ficha({ openId, instant, portrait, onClose, onStep }: Props) {
+export function Ficha({ openId, instant, portrait, onClose, onStep, onUnlock }: Props) {
   const [shown, setShown] = useState<string | null>(null); // trofeo que se pinta
   const [on, setOn] = useState(false); // entrada o salida
   const [swap, setSwap] = useState(false); // fundido corto al cambiar de trofeo
   const root = useRef<HTMLElement | null>(null);
   const closeBtn = useRef<HTMLElement | null>(null);
+  const [, bump] = useState(0);
+  const [note, setNote] = useState(''); // anuncio al desbloquear
+  const [kb, setKb] = useState(0); // alto del teclado en móvil
+  const locked = shown !== null && !unlocked.has(shown);
 
   // entrada, cambio y salida
   useEffect(() => {
@@ -38,11 +44,37 @@ export function Ficha({ openId, instant, portrait, onClose, onStep }: Props) {
     return () => clearTimeout(t);
   }, [openId, shown, instant]);
 
-  // foco al abrir
+  // foco en Cerrar al abrir la ficha o al desbloquear; con el código, lo toma el campo
   const mounted = shown !== null;
   useEffect(() => {
-    if (mounted) closeBtn.current?.focus({ preventScroll: true });
-  }, [mounted]);
+    const a = document.activeElement;
+    if (mounted && !locked && (!a || a === document.body || !root.current?.contains(a))) closeBtn.current?.focus({ preventScroll: true });
+  }, [mounted, locked]);
+  useEffect(() => setNote(''), [shown]);
+
+  // con el teclado de móvil abierto, el panel sube para que el campo siga visible
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!openId || !vv) return;
+    const upd = () => setKb(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+    upd();
+    vv.addEventListener('resize', upd);
+    vv.addEventListener('scroll', upd);
+    return () => {
+      vv.removeEventListener('resize', upd);
+      vv.removeEventListener('scroll', upd);
+      setKb(0);
+    };
+  }, [openId]);
+
+  // acierto: se enciende el trofeo y el panel pasa a la ficha con un fundido corto
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const success = (id: string, title: string) => {
+    onUnlock(id);
+    setSwap(true);
+    timer.current = setTimeout(() => (setSwap(false), setNote(title), bump((n) => n + 1)), reduced ? 0 : 120);
+  };
 
   // Escape y trampa de foco
   useEffect(() => {
@@ -52,7 +84,7 @@ export function Ficha({ openId, instant, portrait, onClose, onStep }: Props) {
         e.preventDefault();
         onClose();
       } else if (e.key === 'Tab' && root.current) {
-        const f = Array.from(root.current.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex="0"]'));
+        const f = Array.from(root.current.querySelectorAll<HTMLElement>('button:not([disabled]), input, [tabindex="0"]'));
         if (!f.length) return;
         const i = f.indexOf(document.activeElement as HTMLElement);
         const next = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
@@ -67,7 +99,7 @@ export function Ficha({ openId, instant, portrait, onClose, onStep }: Props) {
   if (!shown) return null;
   const idx = TROPHIES.findIndex((t) => t.id === shown);
   const t = TROPHIES[idx];
-  const panel = portrait ? s.panelV : s.panelH;
+  const panel = portrait ? [s.panelV, kb > 0 && locked ? { bottom: kb } : null] : s.panelH;
   const anim = {
     opacity: on && !swap ? 1 : 0,
     transform: [{ translateY: on ? 0 : 12 }],
@@ -96,16 +128,33 @@ export function Ficha({ openId, instant, portrait, onClose, onStep }: Props) {
         >
           <Text style={s.btnText}>Cerrar</Text>
         </Pressable>
-        <Text style={[s.help, portrait ? s.helpV : s.helpH]} pointerEvents="none">
-          Arrastra para girarlo
+        {!locked && (
+          <Text style={[s.help, portrait ? s.helpV : s.helpH]} pointerEvents="none">
+            Arrastra para girarlo
+          </Text>
+        )}
+        <Text aria-live="polite" style={s.sr}>
+          {note}
         </Text>
         <View style={panel} {...({ dataSet: { vitrina: 'panel' } } as object)}>
           <View style={s.scroll}>
-            <Text id="ficha-titulo" role="heading" aria-level={2} style={s.title}>
-              {t.title}
-            </Text>
-            <Text style={s.fact}>{t.fact}</Text>
-            <Text style={s.desc}>{t.description}</Text>
+            {locked ? (
+              <>
+                <Text id="ficha-titulo" role="heading" aria-level={2} style={s.title}>
+                  Escribe el código
+                </Text>
+                <Text style={s.desc}>Son cuatro cifras. Al acertar se enciende el trofeo.</Text>
+                <CodeField key={t.id} code={t.code} onSuccess={() => success(t.id, t.title)} />
+              </>
+            ) : (
+              <>
+                <Text id="ficha-titulo" role="heading" aria-level={2} style={s.title}>
+                  {t.title}
+                </Text>
+                <Text style={s.fact}>{t.fact}</Text>
+                <Text style={s.desc}>{t.description}</Text>
+              </>
+            )}
           </View>
           <View style={s.nav}>
             <Pressable role="button" onPress={() => onStep(-1)} style={s.navBtn} {...bt('secundario')}>
@@ -153,6 +202,7 @@ const s = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 'max(20px, env(safe-area-inset-bottom))',
   }),
+  sr: web({ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }),
   scroll: web({ flexShrink: 1, minHeight: 0, gap: 16, overflow: 'auto', overscrollBehavior: 'contain' }),
   close: web({ position: 'absolute', top: MARGEN, right: MARGEN, minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center', zIndex: 2, color: C.hueso }),
   help: web({ position: 'absolute', fontFamily: SANS, fontSize: 14, color: C.ceniza }),

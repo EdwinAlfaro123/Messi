@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { TROPHIES } from '../data/trophies';
-import { buildTrophy, createTrophyMaterials, type TrophyKind } from './trophies';
+import { TROPHIES, unlocked } from '../data/trophies';
+import { buildTrophy, createTrophyMaterials, loadTrophyModels, viewerReady, type TrophyKind, type TrophyMaterials } from './trophies';
 import { createEnvironment } from './environment';
 import { createCabinet } from './cabinet';
 import { isPortrait } from '../layout';
@@ -32,6 +32,7 @@ export interface Stage {
   open(id: string): void;
   close(): void;
   step(dir: 1 | -1, instant?: boolean): void;
+  unlock(id: string): void;
   scrollToEnd(): void;
   restoreFocus(): void;
   progress(): number;
@@ -87,7 +88,10 @@ interface Viewer {
   spin: number;
   startYaw: number;
   closing: boolean;
+  lit: number; // 0 a oscuras, 1 encendido
+  lowRes: boolean; // construido con la versión de balda
   tween?: gsap.core.Tween;
+  litTween?: gsap.core.Tween;
 }
 
 export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
@@ -98,7 +102,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     if (!renderer.getContext()) throw new Error('sin contexto');
   } catch {
     cb.onUnsupported();
-    return { open() {}, close() {}, step() {}, scrollToEnd() {}, restoreFocus() {}, progress: () => 0, dispose() {} };
+    return { open() {}, close() {}, step() {}, scrollToEnd() {}, restoreFocus() {}, unlock() {}, progress: () => 0, dispose() {} };
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
@@ -115,17 +119,11 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   scene.add(cabinet.group);
 
   // un juego de materiales por balda, más uno para el visor
-  const shelfMats = [0, 1, 2, 3].map(() => createTrophyMaterials(env));
-  const viewMats = createTrophyMaterials(env);
-
-  const groups = TROPHIES.map((t) => {
-    const g = buildTrophy(t.kind, 'shelf', shelfMats[t.shelf]);
-    g.position.set(t.x, SURF[t.shelf], 0.02);
-    scene.add(g);
-    return g;
-  });
-  scene.updateMatrixWorld(true);
-  const boxes = groups.map((g) => new THREE.Box3().setFromObject(g));
+  // se crean al terminar de cargar los modelos de balda
+  let shelfMats: TrophyMaterials[] = [];
+  let viewMats: TrophyMaterials | null = null;
+  let groups: THREE.Group[] = [];
+  let boxes: THREE.Box3[] = [];
 
   // plano negro del visor (hijo de la cámara) y velo para el fundido con reduced motion
   const plane = new THREE.Mesh(
@@ -311,6 +309,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   function finalize() {
     if (!v) return;
     v.tween?.kill();
+    v.litTween?.kill();
     vScene.remove(v.pivot);
     v.orig.visible = true;
     v = null;
@@ -327,7 +326,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     finalize();
     if (!wasOpen && reduced) ui.scene.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
     const tr = TROPHIES[idx];
-    const clone = buildTrophy(tr.kind, 'viewer', viewMats);
+    const clone = buildTrophy(tr.kind, 'viewer', viewMats!);
     const k = kindInfo(tr.kind, clone);
     clone.position.copy(k.center).multiplyScalar(-1);
     const pivot = new THREE.Group();
@@ -337,6 +336,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     v = {
       id, idx, orig, pivot, size: k.size, start: orig.position.clone().add(k.center),
       t: 0, yaw: 0, pitch: 0, vel: 0, spin: 0, startYaw: orig.rotation.y, closing: false,
+      lit: unlocked.has(id) ? 1 : 0, lowRes: !viewerReady(),
     };
     orig.visible = false;
     lastBtn = ui.buttons[idx];
@@ -396,7 +396,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   let lastY = 0;
   let lastInteract = -1e9;
   on(ui.grab, 'pointerdown', (e: PointerEvent) => {
-    if (!v || v.closing || dragId !== null || !e.isPrimary) return;
+    if (!v || v.closing || !unlocked.has(v.id) || dragId !== null || !e.isPrimary) return;
     dragId = e.pointerId;
     lastX = e.clientX; lastY = e.clientY;
     ui.grab.setPointerCapture(e.pointerId);
@@ -419,6 +419,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   on(ui.grab, 'pointercancel', endDrag);
   on(window, 'keydown', (e: KeyboardEvent) => {
     if (!v || v.closing) return;
+    if (e.target instanceof HTMLInputElement && e.target.value) return; // escribiendo un código
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1, true); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1, true); }
   });
@@ -435,7 +436,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     v.pivot.scale.setScalar(1 + (k - 1) * v.t);
     if (dragId === null) {
       const idle = performance.now() - lastInteract > 4000;
-      v.spin += ((!reduced && !v.closing && idle ? 0.35 : 0) - v.spin) * (1 - Math.exp(-dt * 1.5));
+      v.spin += ((!reduced && !v.closing && v.lit >= 1 && idle ? 0.35 : 0) - v.spin) * (1 - Math.exp(-dt * 1.5));
       v.yaw += (v.vel + v.spin) * dt;
       v.vel *= Math.exp(-dt * 3);
       v.pitch *= Math.exp(-dt * 2.5);
@@ -443,24 +444,48 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     v.pivot.rotation.set(v.pitch * v.t, v.yaw * v.t + v.startYaw * (1 - v.t), 0, 'YXZ');
     // luces y velo siguen a la cámara
     const fade = (plane.material as THREE.MeshBasicMaterial).opacity / 0.9;
-    lights.forEach(({ l, at, base }) => {
+    const lit = v.lit;
+    lights.forEach(({ l, at, base }, i) => {
       l.position.set(at[0], at[1], at[2]).add(camera.position);
       l.target.position.set(camera.position.x, camera.position.y, camera.position.z - VD);
-      l.intensity = base * fade;
+      // a oscuras solo queda un contraluz tenue
+      l.intensity = base * fade * (i === 2 ? 0.15 + 0.85 * lit : lit);
     });
+    const env = 0.05 + 0.95 * lit;
+    viewMats!.all.forEach((m) => (m.envMapIntensity = env));
     veil.position.set(camera.position.x, camera.position.y, camera.position.z - 1);
   }
 
   // precarga la geometría del visor en reposo
   function preload() {
     const tmpGroups = KINDS.map((kind) => {
-      const g = buildTrophy(kind, 'viewer', viewMats);
+      const g = buildTrophy(kind, 'viewer', viewMats!);
       kindInfo(kind, g);
       vScene.add(g);
       return g;
     });
     const done = () => tmpGroups.forEach((g) => vScene.remove(g));
     renderer.compileAsync(vScene, camera).then(done, done);
+  }
+  // al llegar los modelos buenos del visor se cambia el contenido del pivot, misma caja
+  function loadViewer() {
+    loadTrophyModels('viewer').then(
+      () => {
+        if (disposed) return;
+        if (v?.lowRes) {
+          const cur = v;
+          const tr = TROPHIES[cur.idx];
+          const clone = buildTrophy(tr.kind, 'viewer', viewMats!);
+          clone.position.copy(kindInfo(tr.kind, clone).center).multiplyScalar(-1);
+          cur.pivot.clear();
+          cur.pivot.add(clone);
+          cur.lowRes = false;
+          dirty = true;
+        }
+        preload();
+      },
+      () => {}, // se queda con la versión de balda
+    );
   }
   const idle: (cb: () => void) => void = (window as any).requestIdleCallback
     ? (f) => (window as any).requestIdleCallback(f, { timeout: 2000 })
@@ -474,7 +499,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       const l = lightOf(i);
       cabinet.setShelfLight(i, l);
       const e = 0.03 + 0.97 * l;
-      shelfMats[i].all.forEach((m) => (m.envMapIntensity = e));
+      shelfMats[i]?.all.forEach((m) => (m.envMapIntensity = e));
     }
     layoutButtons();
     renderer.clear();
@@ -575,25 +600,12 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   resize();
   applyCamera();
 
-  (async () => {
-    try {
-      await renderer.compileAsync(scene, camera);
-    } catch {
-      /* se compila en el primer dibujo */
-    }
-    if (disposed) return;
-    ready = true;
-    dirty = true;
-    draw();
-    cb.onReady();
-    idle(() => !disposed && preload());
-  })();
-
   if (__DEV__) {
     (window as any).__vitrina = {
       progress: () => (tl?.scrollTrigger ? tl.scrollTrigger.progress : 1),
       open: (id: string) => open(id),
       close,
+      unlocked: () => [...unlocked],
     };
   }
 
@@ -603,10 +615,18 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   }
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach((t) => on(window, t, cancelScroll, { passive: true }));
 
-  return {
+  const api: Stage = {
     open: (id) => open(id),
     close,
     step,
+    unlock(id) {
+      unlocked.add(id);
+      if (v && v.id === id && !v.closing) {
+        v.litTween?.kill();
+        v.litTween = gsap.to(v, { lit: 1, duration: 0.6, ease: 'power2.out', onUpdate: () => (dirty = true) });
+        lastInteract = -1e9;
+      }
+    },
     restoreFocus() {
       lastBtn?.focus({ preventScroll: true });
     },
@@ -627,6 +647,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     },
     progress: () => (tl?.scrollTrigger ? tl.scrollTrigger.progress : 1),
     dispose() {
+      if (disposed) return;
       disposed = true;
       cancelScroll();
       finalize();
@@ -638,11 +659,48 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       cleanups.forEach((f) => f());
       if (__DEV__) delete (window as any).__vitrina;
       cabinet.dispose();
-      [...shelfMats, viewMats].forEach((m) => m.all.forEach((x) => x.dispose()));
+      [...shelfMats, viewMats].forEach((m) => m?.all.forEach((x) => x.dispose()));
       plane.geometry.dispose();
       plane.material.dispose();
       veil.material.dispose();
       renderer.dispose();
     },
   };
+
+  // modelos de balda -> trofeos -> escena compilada -> el canvas aparece
+  (async () => {
+    try {
+      await loadTrophyModels('shelf');
+    } catch {
+      if (!disposed) {
+        api.dispose();
+        cb.onUnsupported();
+      }
+      return;
+    }
+    if (disposed) return;
+    shelfMats = [0, 1, 2, 3].map(() => createTrophyMaterials(env));
+    viewMats = createTrophyMaterials(env);
+    groups = TROPHIES.map((tr) => {
+      const g = buildTrophy(tr.kind, 'shelf', shelfMats[tr.shelf]);
+      g.position.set(tr.x, SURF[tr.shelf], 0.02);
+      scene.add(g);
+      return g;
+    });
+    scene.updateMatrixWorld(true);
+    boxes = groups.map((g) => new THREE.Box3().setFromObject(g));
+    try {
+      await renderer.compileAsync(scene, camera);
+    } catch {
+      /* se compila en el primer dibujo */
+    }
+    if (disposed) return;
+    ready = true;
+    dirty = true;
+    draw();
+    cb.onReady();
+    idle(() => !disposed && loadViewer());
+  })();
+
+  return api;
 }

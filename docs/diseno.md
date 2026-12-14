@@ -35,6 +35,10 @@ Curvas CSS: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, `--ease-in-out: cubic-
 
 ```ts
 // src/three/trophies.ts
+// loadTrophyModels('shelf') antes de crear materiales o trofeos; 'viewer' se carga en reposo.
+// Mientras viewerReady() sea false, buildTrophy(..., 'viewer', ...) devuelve la versión shelf.
+export function loadTrophyModels(detail: 'shelf' | 'viewer'): Promise<void>;
+export function viewerReady(): boolean;
 export type TrophyKind = 'mundial' | 'champions' | 'balon' | 'bota';
 export interface TrophyMaterials { all: THREE.MeshStandardMaterial[]; /* + los que haga falta */ }
 export function createTrophyMaterials(env: THREE.Texture): TrophyMaterials; // material.envMap = env en todos
@@ -53,7 +57,8 @@ export interface Cabinet {
 export function createCabinet(env: THREE.Texture): Cabinet;
 
 // src/data/trophies.ts
-export interface Trophy { id: string; kind: TrophyKind; shelf: 0|1|2|3; x: number; year: string; title: string; fact: string; description: string; }
+export interface Trophy { id: string; kind: TrophyKind; shelf: 0|1|2|3; x: number; year: string; title: string; fact: string; description: string; code: string; }
+export const unlocked: Set<string>; // trofeos desbloqueados en esta sesión
 export const TROPHIES: Trophy[];
 ```
 
@@ -88,7 +93,8 @@ export const TROPHIES: Trophy[];
 - Botón: «Abrir la vitrina»
 - Paradas: «Un Mundial y cuatro Champions», «Ocho Balones de Oro», «Seis Botas de Oro», final «Elige un trofeo»; apoyo del final: «Pulsa cualquiera para verlo de cerca.»
 - Ficha: botones «Cerrar», «Anterior», «Siguiente»; ayuda «Arrastra para girarlo»
-- Pie (solo al final): «Homenaje hecho por aficionados, sin relación con los organizadores. Los trofeos son modelos 3D propios.»
+- Pie (solo al final): «Homenaje hecho por aficionados, sin relación con los organizadores. Modelo del Mundial: World Cup Trophy, de waimus, adaptado (CC BY-SA 4.0). Bota de Oro: zkiumix.» Con enlaces en «World Cup Trophy» y «CC BY-SA 4.0».
+- Código de acceso: título «Escribe el código», apoyo «Son cuatro cifras. Al acertar se enciende el trofeo.», error «Ese código no es. Prueba otra vez.», etiqueta del campo «Código de cuatro cifras».
 - Título de la pestaña: «La vitrina de Messi». Descripción: «Abre la vitrina y mira de cerca los 19 trofeos de Lionel Messi en 3D.»
 
 ## Línea de tiempo (pin + scrub, 10 unidades = 100 % del recorrido)
@@ -105,3 +111,7 @@ export const TROPHIES: Trophy[];
 | Cámara a balda 3 | guía | 6,8 | 1,0 | pausa hasta 8,3 |
 | Cámara a vista completa | guía | 8,3 | 1,2 | final y pausa |
 | Rótulos | apoyo | con cada parada | 0,35 | fundido corto |
+
+## Código de acceso
+
+Pulsar un trofeo bloqueado lo saca de la balda a oscuras (silueta con un contraluz tenue, sin giro). En el sitio de la ficha aparece el campo de cuatro cifras. Al acertar, las luces del visor suben a 1 en 600 ms, el panel pasa a la ficha y se activan arrastre y autogiro. El estado se guarda en memoria hasta recargar.
