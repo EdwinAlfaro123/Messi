@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { TROPHIES, unlocked } from '../data/trophies';
+import { TROPHIES, answered } from '../data/trophies';
 import { buildTrophy, createTrophyMaterials, loadTrophyModels, viewerReady, type TrophyKind, type TrophyMaterials } from './trophies';
 import { createEnvironment } from './environment';
 import { createCabinet } from './cabinet';
@@ -14,8 +14,7 @@ export interface StageUI {
   canvas: HTMLCanvasElement;
   stage: HTMLElement; // elemento que se fija con el pin
   scene: HTMLElement; // zona donde vive el canvas
-  hero: HTMLElement;
-  captions: HTMLElement[]; // 4 rótulos: tres paradas y el final
+  captions: HTMLElement[]; // 5 rótulos: cuatro paradas y el final
   buttons: HTMLButtonElement[]; // uno por trofeo, en el orden de TROPHIES
   label: HTMLElement;
   grab: HTMLElement; // capa que recibe el arrastre del visor
@@ -33,7 +32,6 @@ export interface Stage {
   close(): void;
   step(dir: 1 | -1, instant?: boolean): void;
   unlock(id: string): void;
-  scrollToEnd(): void;
   restoreFocus(): void;
   progress(): number;
   dispose(): void;
@@ -59,18 +57,23 @@ function pose(cx: number, cy: number, w: number, h: number, aspect: number, fx =
   return [x, y, d, x, y, 0];
 }
 
-function buildFrames(aspect: number, portrait: boolean): Pose[] {
-  const low = 0.22; // sitio abajo para el rótulo
-  const shelf = (cy: number, w: number, h: number) => pose(0, cy, w, h / (1 - low), aspect, 0.5, 0.5 - low / 2);
+// lows: fracción de alto que ocupa cada rótulo (medida real) en las cinco paradas
+function buildFrames(aspect: number, lows: number[]): Pose[] {
+  const at = (cy: number, w: number, h: number, low: number) => pose(0, cy, w, h / (1 - low), aspect, 0.5, 0.5 - low / 2);
   return [
-    portrait ? pose(0, 2.21, 3.9, 4.9 / 0.58, aspect, 0.5, 0.69) : pose(0, 2.21, 7.9, 4.9, aspect, 0.74, 0.5),
-    pose(0, 2.21, 4.4, 4.9, aspect),
-    shelf(3.545, 3.5, 1.35),
-    shelf(2.15, 3.5, 2.1),
-    shelf(0.79, 3.5, 1.1),
-    pose(0, 2.21, 3.8, 4.9, aspect),
+    pose(0, 2.21, 4.2, 4.9, aspect), // cerrada, centrada
+    pose(0, 2.21, 4.4, 4.9, aspect), // abierta, frontal
+    at(0.79, 3.5, 1.1, lows[0]), // botas
+    at(2.15, 3.5, 2.1, lows[1]), // balones
+    at(3.545, 3.5, 1.35, lows[2]), // Champions
+    at(3.48, 1.7, 1.15, lows[3]), // Mundial
+    at(2.21, 3.8, 4.9, lows[4]), // vista completa
   ];
 }
+
+// instante de la línea de tiempo (de 11,5) en que se ve cada grupo de trofeos
+const TOTAL = 11.5;
+const stopTime = (kind: TrophyKind, shelf: number) => (kind === 'mundial' ? 9.7 : kind === 'champions' ? 8.0 : shelf === 3 ? 4.6 : 6.3);
 
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -102,7 +105,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     if (!renderer.getContext()) throw new Error('sin contexto');
   } catch {
     cb.onUnsupported();
-    return { open() {}, close() {}, step() {}, scrollToEnd() {}, restoreFocus() {}, unlock() {}, progress: () => 0, dispose() {} };
+    return { open() {}, close() {}, step() {}, restoreFocus() {}, unlock() {}, progress: () => 0, dispose() {} };
   }
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1;
@@ -115,12 +118,15 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   scene.add(camera);
 
   const env = createEnvironment(renderer);
-  const cabinet = createCabinet(env);
+  const cabinet = createCabinet(
+    env,
+    TROPHIES.map((tr) => ({ x: tr.x, y: SURF[tr.shelf], kind: tr.kind })),
+  );
   scene.add(cabinet.group);
 
   // un juego de materiales por balda, más uno para el visor
   // se crean al terminar de cargar los modelos de balda
-  let shelfMats: TrophyMaterials[] = [];
+  let trophyMats: TrophyMaterials[] = [];
   let viewMats: TrophyMaterials | null = null;
   let groups: THREE.Group[] = [];
   let boxes: THREE.Box3[] = [];
@@ -150,16 +156,15 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   // estado plano que anima GSAP
   const s = {
     doorL: reduced ? 1 : 0, doorR: reduced ? 1 : 0,
-    l0: reduced ? 1 : 0, l1: reduced ? 1 : 0, l2: reduced ? 1 : 0, l3: reduced ? 1 : 0,
-    k0: reduced ? 1 : 0, k1: reduced ? 1 : 0, k2: reduced ? 1 : 0, k3: reduced ? 1 : 0, k4: reduced ? 1 : 0,
+    k0: reduced ? 1 : 0, k1: reduced ? 1 : 0, k2: reduced ? 1 : 0, k3: reduced ? 1 : 0, k4: reduced ? 1 : 0, k5: reduced ? 1 : 0,
     camX: 0, camY: 0, camZ: 10, tx: 0, ty: 0, tz: 0,
   };
-  const lightOf = (shelf: number) => (s as Record<string, number>)['l' + shelf];
+  const doorsOpen = () => Math.min(s.doorL, s.doorR) > 0.6;
 
   let W = 1;
   let H = 1;
   let aspect = 1;
-  let frames = buildFrames(1, false);
+  let frames = buildFrames(1, [0.22, 0.22, 0.22, 0.22, 0.22]);
   let dirty = true;
   let inView = true;
   let disposed = false;
@@ -172,9 +177,9 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
 
   // ---------- cámara ----------
   function applyCamera() {
-    const ks = [s.k0, s.k1, s.k2, s.k3, s.k4];
+    const ks = [s.k0, s.k1, s.k2, s.k3, s.k4, s.k5];
     const p = frames[0].slice() as Pose;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       const f = frames[i + 1];
       for (let j = 0; j < 6; j++) p[j] += (f[j] - p[j]) * ks[i];
     }
@@ -194,7 +199,12 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     camera.updateProjectionMatrix();
     plane.scale.set(2 * TAN * aspect * 1.1, 2 * TAN * 1.1, 1);
     veil.scale.copy(plane.scale);
-    frames = buildFrames(aspect, isPortrait(W, H));
+    // hueco para cada rótulo: su alto real, su margen inferior y un respiro
+    const lows = ui.captions.map((el) => {
+      const h = el ? el.offsetHeight + (parseFloat(getComputedStyle(el).bottom) || 0) + 16 : 0.22 * H;
+      return Math.min(0.55, Math.max(0.1, h / H));
+    });
+    frames = buildFrames(aspect, lows);
     lastKey = '';
     dirty = true;
   }
@@ -210,19 +220,16 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   let lastBtn: HTMLButtonElement | null = null;
 
   const seen = TROPHIES.map(() => true); // el centro del botón cae dentro de la pantalla
-  const isOn = (i: number) => seen[i] && lightOf(TROPHIES[i].shelf) > 0.6 && (!v || v.closing);
+  const shown = (i: number) => seen[i] && doorsOpen();
+  // con ratón solo se pulsan los que se ven y con las puertas abiertas; con Tab llegan todos
+  const isOn = (i: number) => shown(i) && (!v || v.closing);
 
   function refreshButtons() {
-    ui.buttons.forEach((b, i) => {
-      const on = isOn(i);
-      b.disabled = !on;
-      b.dataset.on = on ? '1' : '0';
-      if (!on && hvTarget[i]) setHover(i, 0);
-    });
+    ui.buttons.forEach((b, i) => (b.dataset.on = isOn(i) ? '1' : '0'));
   }
 
   function layoutButtons() {
-    const mask = [0, 1, 2, 3].map((i) => (lightOf(i) > 0.6 ? 1 : 0)).join('') + (!v || v.closing ? 1 : 0);
+    const mask = (doorsOpen() ? 1 : 0) + '' + (!v || v.closing ? 1 : 0);
     const key = [s.camX, s.camY, s.camZ].map((n) => n.toFixed(4)).join() + W + 'x' + H + mask;
     if (key === lastKey) return;
     lastKey = key;
@@ -251,8 +258,15 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       }
     }
     ui.buttons.forEach((btn, i) => {
-      if (!isOn(i)) return;
       const r = rects[i];
+      if (!seen[i]) {
+        // fuera de pantalla: se sujeta dentro para que enfocar no desplace el contenedor
+        const w = r.r - r.l, h = r.b - r.t;
+        r.l = Math.min(Math.max(r.l, 0), W - w);
+        r.t = Math.min(Math.max(r.t, 0), H - h);
+        r.r = r.l + w;
+        r.b = r.t + h;
+      }
       const css = `translate(${r.l.toFixed(1)}px,${r.t.toFixed(1)}px)|${(r.r - r.l).toFixed(1)}|${(r.b - r.t).toFixed(1)}`;
       if (css !== cache[i]) {
         cache[i] = css;
@@ -281,10 +295,28 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     dirty = true;
   }
 
+  // lleva la página a la parada del trofeo (cancelable; con reduced motion, directo)
+  function scrollToStop(i: number) {
+    const st = tl?.scrollTrigger;
+    if (!st) return;
+    const y = st.start + (stopTime(TROPHIES[i].kind, TROPHIES[i].shelf) / TOTAL) * (st.end - st.start);
+    scrollTween?.kill();
+    const o = { y: window.scrollY };
+    scrollTween = gsap.to(o, { y, duration: 0.9, ease: 'power2.inOut', onUpdate: () => window.scrollTo(0, o.y), onComplete: () => (scrollTween = null) });
+  }
+
   ui.buttons.forEach((btn, i) => {
     on(btn, 'pointerenter', (e: PointerEvent) => e.pointerType === 'mouse' && setHover(i, 1));
     on(btn, 'pointerleave', () => setHover(i, 0));
-    on(btn, 'focus', () => btn.matches(':focus-visible') && setHover(i, 1));
+    // en táctil, el dedo ilumina mientras está puesto
+    on(btn, 'pointerdown', (e: PointerEvent) => e.pointerType !== 'mouse' && setHover(i, 1));
+    on(btn, 'pointerup', (e: PointerEvent) => e.pointerType !== 'mouse' && setHover(i, 0));
+    on(btn, 'pointercancel', () => setHover(i, 0));
+    on(btn, 'focus', () => {
+      if (!btn.matches(':focus-visible')) return;
+      setHover(i, 1);
+      if (!v && !shown(i)) scrollToStop(i);
+    });
     on(btn, 'blur', () => setHover(i, 0));
     on(btn, 'click', () => open(TROPHIES[i].id));
   });
@@ -336,10 +368,16 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     v = {
       id, idx, orig, pivot, size: k.size, start: orig.position.clone().add(k.center),
       t: 0, yaw: 0, pitch: 0, vel: 0, spin: 0, startYaw: orig.rotation.y, closing: false,
-      lit: unlocked.has(id) ? 1 : 0, lowRes: !viewerReady(),
+      lit: 1, lowRes: !viewerReady(),
     };
     orig.visible = false;
     lastBtn = ui.buttons[idx];
+    hvTarget.forEach((_, j) => hvTarget[j] && setHover(j, 0));
+    // sale iluminado y baja a silueta mientras aparece la pregunta
+    if (!answered.has(id)) {
+      if (mode === 'instant' || reduced) v.lit = 0;
+      else v.litTween = gsap.to(v, { lit: 0, duration: 0.3, ease: 'power2.out', onUpdate: () => (dirty = true) });
+    }
     const cur = v;
     ui.grab.style.pointerEvents = 'auto';
     lastInteract = -1e9;
@@ -396,7 +434,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   let lastY = 0;
   let lastInteract = -1e9;
   on(ui.grab, 'pointerdown', (e: PointerEvent) => {
-    if (!v || v.closing || !unlocked.has(v.id) || dragId !== null || !e.isPrimary) return;
+    if (!v || v.closing || !answered.has(v.id) || dragId !== null || !e.isPrimary) return;
     dragId = e.pointerId;
     lastX = e.clientX; lastY = e.clientY;
     ui.grab.setPointerCapture(e.pointerId);
@@ -419,7 +457,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   on(ui.grab, 'pointercancel', endDrag);
   on(window, 'keydown', (e: KeyboardEvent) => {
     if (!v || v.closing) return;
-    if (e.target instanceof HTMLInputElement && e.target.value) return; // escribiendo un código
+    if (e.target instanceof HTMLTextAreaElement && e.target.value) return; // escribiendo una respuesta
     if (e.key === 'ArrowRight') { e.preventDefault(); step(1, true); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1, true); }
   });
@@ -495,12 +533,6 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
   function draw() {
     applyCamera();
     cabinet.setDoors(s.doorL, s.doorR);
-    for (let i = 0; i < 4; i++) {
-      const l = lightOf(i);
-      cabinet.setShelfLight(i, l);
-      const e = 0.03 + 0.97 * l;
-      shelfMats[i]?.all.forEach((m) => (m.envMapIntensity = e));
-    }
     layoutButtons();
     renderer.clear();
     renderer.render(scene, camera);
@@ -522,7 +554,11 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     for (let i = 0; i < hv.length; i++) {
       const d = hvTarget[i] - hv[i];
       if (d === 0) continue;
-      hv[i] = reduced || Math.abs(d) < 0.002 ? hvTarget[i] : hv[i] + d * (1 - Math.exp(-dt * 14));
+      // sube en ~220 ms y baja en ~350 ms
+      hv[i] = reduced || Math.abs(d) < 0.002 ? hvTarget[i] : hv[i] + d * (1 - Math.exp(-dt * (d > 0 ? 14 : 8.5)));
+      cabinet.setTrophyLight(i, hv[i]);
+      const e = 0.04 + 0.96 * hv[i];
+      trophyMats[i]?.all.forEach((m) => (m.envMapIntensity = e));
       groups[i].position.z = 0.02 + 0.05 * hv[i];
       groups[i].rotation.y = hoverRot * hv[i];
       moving = true;
@@ -541,7 +577,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
 
   if (reduced) {
     gsap.set(ui.captions, { autoAlpha: 0 });
-    gsap.set(ui.captions[3], { autoAlpha: 1 });
+    gsap.set(ui.captions[4], { autoAlpha: 1 });
   } else {
     ctx = gsap.context(() => {
       const touch = () => (dirty = true);
@@ -552,28 +588,24 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
           pin: true,
           pinSpacing: true,
           start: 'top top',
-          end: () => '+=' + Math.round(window.innerHeight * (window.innerWidth < 768 ? 3.5 : 4.5)),
+          end: () => '+=' + Math.round(window.innerHeight * (window.innerWidth < 768 ? 4 : 5.2)),
           scrub: 1,
           anticipatePin: 1,
           invalidateOnRefresh: true,
         },
       });
       const io = 'power2.inOut';
-      tl.to(ui.hero, { autoAlpha: 0, y: -24, duration: 0.9, ease: 'power1.out' }, 0.3)
-        .to(s, { doorL: 1, duration: 2.4, ease: io }, 0.7)
-        .to(s, { doorR: 1, duration: 2.4, ease: io }, 0.85)
-        .to(s, { l0: 1, duration: 0.7, ease: 'power1.out' }, 1.5)
-        .to(s, { l1: 1, duration: 0.7, ease: 'power1.out' }, 1.85)
-        .to(s, { l2: 1, duration: 0.7, ease: 'power1.out' }, 2.1)
-        .to(s, { l3: 1, duration: 0.7, ease: 'power1.out' }, 2.3)
-        .to(s, { k0: 1, duration: 2.8, ease: io }, 0.2)
-        .to(s, { k1: 1, duration: 1.1, ease: io }, 3.4)
-        .to(s, { k2: 1, duration: 1.1, ease: io }, 5.1)
-        .to(s, { k3: 1, duration: 1.0, ease: io }, 6.8)
-        .to(s, { k4: 1, duration: 1.2, ease: io }, 8.3)
-        .to({}, { duration: 0.5 }, 9.5);
+      tl.to(s, { doorL: 1, duration: 2.4, ease: io }, 0.1)
+        .to(s, { doorR: 1, duration: 2.4, ease: io }, 0.25)
+        .to(s, { k0: 1, duration: 2.8, ease: io }, 0.1)
+        .to(s, { k1: 1, duration: 1.1, ease: io }, 3.2)
+        .to(s, { k2: 1, duration: 1.1, ease: io }, 4.9)
+        .to(s, { k3: 1, duration: 1.1, ease: io }, 6.6)
+        .to(s, { k4: 1, duration: 1.1, ease: io }, 8.3)
+        .to(s, { k5: 1, duration: 1.2, ease: io }, 10.0)
+        .to({}, { duration: 0.3 }, TOTAL - 0.3);
       // rótulos: fundido corto en cada parada
-      const caps: [number, number | null][] = [[4.2, 5.05], [5.9, 6.75], [7.5, 8.25], [9.2, null]];
+      const caps: [number, number | null][] = [[3.9, 4.75], [5.6, 6.45], [7.3, 8.15], [9.0, 9.85], [10.9, null]];
       caps.forEach(([a, b], i) => {
         tl!.fromTo(ui.captions[i], { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.35, ease: 'power1.out' }, a);
         if (b !== null) tl!.to(ui.captions[i], { autoAlpha: 0, duration: 0.35, ease: 'power1.out' }, b);
@@ -586,6 +618,8 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     resize();
   });
   ro.observe(ui.scene);
+  ui.captions.forEach((c) => c && ro.observe(c));
+  document.fonts?.ready.then(() => !disposed && resize());
   const visObs = new IntersectionObserver(([e]) => {
     inView = e.isIntersecting;
     if (inView) dirty = true;
@@ -605,7 +639,8 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       progress: () => (tl?.scrollTrigger ? tl.scrollTrigger.progress : 1),
       open: (id: string) => open(id),
       close,
-      unlocked: () => [...unlocked],
+      unlocked: () => [...answered],
+      light: () => [...hv],
     };
   }
 
@@ -620,7 +655,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     close,
     step,
     unlock(id) {
-      unlocked.add(id);
+      answered.add(id);
       if (v && v.id === id && !v.closing) {
         v.litTween?.kill();
         v.litTween = gsap.to(v, { lit: 1, duration: 0.6, ease: 'power2.out', onUpdate: () => (dirty = true) });
@@ -629,21 +664,6 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
     },
     restoreFocus() {
       lastBtn?.focus({ preventScroll: true });
-    },
-    scrollToEnd() {
-      if (reduced || !tl?.scrollTrigger) {
-        ui.scene.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior });
-        return;
-      }
-      cancelScroll();
-      const o = { y: window.scrollY };
-      scrollTween = gsap.to(o, {
-        y: tl.scrollTrigger.end,
-        duration: 3.5,
-        ease: 'power2.inOut',
-        onUpdate: () => window.scrollTo(0, o.y),
-        onComplete: () => (scrollTween = null),
-      });
     },
     progress: () => (tl?.scrollTrigger ? tl.scrollTrigger.progress : 1),
     dispose() {
@@ -659,7 +679,7 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       cleanups.forEach((f) => f());
       if (__DEV__) delete (window as any).__vitrina;
       cabinet.dispose();
-      [...shelfMats, viewMats].forEach((m) => m?.all.forEach((x) => x.dispose()));
+      [...trophyMats, viewMats].forEach((m) => m?.all.forEach((x) => x.dispose()));
       plane.geometry.dispose();
       plane.material.dispose();
       veil.material.dispose();
@@ -679,10 +699,11 @@ export function createStage(ui: StageUI, cb: StageCallbacks): Stage {
       return;
     }
     if (disposed) return;
-    shelfMats = [0, 1, 2, 3].map(() => createTrophyMaterials(env));
+    trophyMats = TROPHIES.map(() => createTrophyMaterials(env));
+    trophyMats.forEach((m) => m.all.forEach((x) => (x.envMapIntensity = 0.04)));
     viewMats = createTrophyMaterials(env);
-    groups = TROPHIES.map((tr) => {
-      const g = buildTrophy(tr.kind, 'shelf', shelfMats[tr.shelf]);
+    groups = TROPHIES.map((tr, i) => {
+      const g = buildTrophy(tr.kind, 'shelf', trophyMats[i]);
       g.position.set(tr.x, SURF[tr.shelf], 0.02);
       scene.add(g);
       return g;

@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { createWoodTextures } from './wood';
+import type { TrophyKind } from './trophies';
+
+export interface Slot {
+  x: number;
+  y: number; // superficie de la balda
+  kind: TrophyKind;
+}
 
 export interface Cabinet {
   group: THREE.Group;
   setDoors(left: number, right: number): void;
-  setShelfLight(index: number, value: number): void;
+  setTrophyLight(index: number, value: number): void;
   dispose(): void;
 }
 
@@ -28,15 +35,16 @@ const DOOR_Y1 = 4.16;
 const OPEN_ANGLE = (112 * Math.PI) / 180;
 
 const BULB = '#FFD6A0';
-const SPOT_INTENSITY = 8;
+const SPOT_INTENSITY = 16;
+const N_SPOTS = 3;
 
-// Contenido de cada balda para las sombras de contacto: [x, ancho]
-const BLOBS: [number, number, number][][] = [
-  [[-1.28, 0.58, 0.44], [-0.64, 0.58, 0.44], [0, 0.44, 0.44], [0.64, 0.58, 0.44], [1.28, 0.58, 0.44]],
-  [[-1.2, 0.54, 0.54], [-0.4, 0.54, 0.54], [0.4, 0.54, 0.54], [1.2, 0.54, 0.54]],
-  [[-1.2, 0.54, 0.54], [-0.4, 0.54, 0.54], [0.4, 0.54, 0.54], [1.2, 0.54, 0.54]],
-  [[-1.35, 0.58, 0.42], [-0.81, 0.58, 0.42], [-0.27, 0.58, 0.42], [0.27, 0.58, 0.42], [0.81, 0.58, 0.42], [1.35, 0.58, 0.42]],
-];
+// [ancho óvalo trasera, alto, centro y sobre la balda, ancho charco, fondo charco, ancho sombra, fondo sombra]
+const SIZES: Record<TrophyKind, number[]> = {
+  mundial: [0.9, 1.1, 0.5, 0.8, 0.6, 0.46, 0.4],
+  champions: [0.78, 1.0, 0.42, 0.95, 0.7, 0.6, 0.5],
+  balon: [0.8, 0.95, 0.36, 0.95, 0.7, 0.82, 0.62],
+  bota: [0.95, 0.8, 0.28, 1.05, 0.6, 0.95, 0.55],
+};
 
 function hash(n: number) {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -103,27 +111,7 @@ function radialTexture(stops: [number, string][], size = 128) {
   return t;
 }
 
-function glowTexture() {
-  // baño de luz en la trasera: claro arriba, se apaga abajo, algo mas suave en los extremos
-  const w = 256;
-  const h = 256;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const x = c.getContext('2d')!;
-  const v = x.createLinearGradient(0, 0, 0, h);
-  v.addColorStop(0, 'rgba(255,201,138,1)');
-  v.addColorStop(0.18, 'rgba(255,190,120,0.7)');
-  v.addColorStop(0.55, 'rgba(240,160,90,0.25)');
-  v.addColorStop(1, 'rgba(200,120,60,0)');
-  x.fillStyle = v;
-  x.fillRect(0, 0, w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-export function createCabinet(env: THREE.Texture): Cabinet {
+export function createCabinet(env: THREE.Texture, slots: Slot[]): Cabinet {
   const group = new THREE.Group();
   group.name = 'cabinet';
   const disposables: { dispose(): void }[] = [];
@@ -266,24 +254,9 @@ export function createCabinet(env: THREE.Texture): Cabinet {
   mapUV(cn, 'x', seed++);
   bodyWood.push(cn);
 
-  // perfiles de latón y tiras LED por compartimento
+  // perfil de latón apagado bajo el techo de cada compartimento
   const compCeil = SHELF_Y.map((_, i) => (i === 0 ? CEIL : SHELF_Y[i - 1] - SHELF_T));
-  const compH = SHELF_Y.map((s, i) => compCeil[i] - s);
-  const stripMats: THREE.MeshBasicMaterial[] = [];
-  const stripOff = new THREE.Color(0.012, 0.007, 0.003);
-  const stripOn = new THREE.Color('#FFF1DE').multiplyScalar(3.2);
-  for (let i = 0; i < 4; i++) {
-    const y = compCeil[i];
-    box(bodyBrass, 3.1, 0.02, 0.05, 0, y - 0.01, 0.33, null);
-    const m = track(new THREE.MeshBasicMaterial({ color: stripOff.clone() }));
-    stripMats.push(m);
-    const sg: THREE.BufferGeometry[] = [];
-    box(sg, 3.0, 0.014, 0.014, 0, y - 0.027, 0.345, null);
-    const smesh = new THREE.Mesh(merge(sg), m);
-    track(smesh.geometry);
-    smesh.name = `strip${i}`;
-    group.add(smesh);
-  }
+  for (let i = 0; i < 4; i++) box(bodyBrass, 3.1, 0.02, 0.05, 0, compCeil[i] - 0.01, 0.33, null);
 
   const addMesh = (parent: THREE.Object3D, geos: THREE.BufferGeometry[], mat: THREE.Material, name: string) => {
     const mesh = new THREE.Mesh(merge(geos), mat);
@@ -357,136 +330,111 @@ export function createCabinet(env: THREE.Texture): Cabinet {
     doors.push(d);
   }
 
-  // ---------- luces ----------
-  const spots: THREE.SpotLight[][] = [];
-  const glows: THREE.MeshBasicMaterial[] = [];
-  const blobMats: THREE.MeshBasicMaterial[] = [];
-  const glowTex = track(glowTexture());
-  const blobTex = track(
+  // ---------- luces: una base tenue y 3 focos reutilizables ----------
+  const front = new THREE.DirectionalLight('#FFD6A0', 0.15);
+  front.position.set(0.8, 3.2, 6);
+  front.target.position.set(0, 2.0, 0);
+  const rim = new THREE.DirectionalLight('#FFC890', 0.07);
+  rim.position.set(-2, 6, 2.5);
+  rim.target.position.set(0, 2.2, 0);
+  group.add(front, front.target, rim, rim.target);
+
+  const spots: THREE.SpotLight[] = [];
+  const owner: number[] = [];
+  for (let k = 0; k < N_SPOTS; k++) {
+    const sp = new THREE.SpotLight(BULB, 0, 1.3, 0.42, 0.75, 2);
+    sp.castShadow = false;
+    group.add(sp, sp.target);
+    spots.push(sp);
+    owner.push(-1);
+  }
+
+  const glowTex = track(
+    radialTexture([
+      [0, 'rgb(255,205,145)'],
+      [0.45, 'rgb(150,88,40)'],
+      [1, '#000'],
+    ]),
+  );
+  const poolTex = track(
+    radialTexture([
+      [0, 'rgb(255,196,130)'],
+      [0.5, 'rgb(120,70,30)'],
+      [1, '#000'],
+    ]),
+  );
+  const shadowTex = track(
     radialTexture([
       [0, '#fff'],
       [0.55, '#ddd'],
       [1, '#000'],
     ]),
   );
-  for (let i = 0; i < 4; i++) {
-    const h = compH[i];
-    const list: THREE.SpotLight[] = [];
-    for (const sx of [-0.8, 0.8]) {
-      const sp = new THREE.SpotLight(BULB, 0, h * 1.25, 1.2, 1, 2);
-      sp.position.set(sx, compCeil[i] - 0.03, 0.36);
-      sp.target.position.set(sx, compCeil[i] - h, 0.2);
-      sp.castShadow = false;
-      group.add(sp);
-      group.add(sp.target);
-      list.push(sp);
-    }
-    spots.push(list);
-
-    const gm = track(
+  const unit = track(new THREE.PlaneGeometry(1, 1));
+  const flat = track(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 };
+  const additive = (map: THREE.Texture) =>
+    track(
       new THREE.MeshBasicMaterial({
-        map: glowTex,
+        map,
         transparent: true,
         opacity: 0,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
-        toneMapped: true,
+        ...offset,
       }),
     );
-    glows.push(gm);
-    const gp = new THREE.PlaneGeometry(3.24, h - 0.02);
-    track(gp);
-    const gmesh = new THREE.Mesh(gp, gm);
-    gmesh.position.set(0, SHELF_Y[i] + (h - 0.02) / 2 + 0.01, BACK_Z + 0.004);
-    gmesh.renderOrder = 1;
-    group.add(gmesh);
 
-    // sombras de contacto
-    const bm = track(
+  interface Fx {
+    glow: THREE.MeshBasicMaterial;
+    pool: THREE.MeshBasicMaterial;
+    shadow: THREE.MeshBasicMaterial;
+    meshes: THREE.Mesh[];
+    shelf: number;
+  }
+  const fx: Fx[] = slots.map((s) => {
+    const shelf = SHELF_Y.reduce((b, y, i) => (Math.abs(y - s.y) < Math.abs(SHELF_Y[b] - s.y) ? i : b), 0);
+    const [gw, gh, gy, pw, pd, sw, sd] = SIZES[s.kind];
+    const glow = additive(glowTex);
+    const pool = additive(poolTex);
+    const shadow = track(
       new THREE.MeshBasicMaterial({
-        alphaMap: blobTex,
+        alphaMap: shadowTex,
         color: 0x000000,
         transparent: true,
         opacity: 0,
         depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
+        ...offset,
       }),
     );
-    blobMats.push(bm);
-    const bl: THREE.BufferGeometry[] = [];
-    for (const [x, w, dd] of BLOBS[i]) {
-      const p = new THREE.PlaneGeometry(w, dd);
-      p.rotateX(-Math.PI / 2);
-      p.translate(x, SHELF_Y[i] + 0.002, 0.02);
-      bl.push(p);
+    const mg = new THREE.Mesh(unit, glow);
+    mg.scale.set(gw, gh, 1);
+    mg.position.set(s.x, s.y + gy, BACK_Z + 0.004);
+    const mp = new THREE.Mesh(flat, pool);
+    mp.scale.set(pw, 1, pd);
+    mp.position.set(s.x, s.y + 0.003, 0.08);
+    const ms = new THREE.Mesh(flat, shadow);
+    ms.scale.set(sw, 1, sd);
+    ms.position.set(s.x, s.y + 0.002, 0.02);
+    mg.renderOrder = mp.renderOrder = ms.renderOrder = 1;
+    const meshes = [mg, mp, ms];
+    for (const m of meshes) {
+      m.visible = false;
+      group.add(m);
     }
-    const bmesh = new THREE.Mesh(merge(bl), bm);
-    track(bmesh.geometry);
-    bmesh.renderOrder = 1;
-    group.add(bmesh);
-  }
+    return { glow, pool, shadow, meshes, shelf };
+  });
+  const vals = slots.map(() => 0);
 
-  // reflejo calido en el suelo, justo delante y bajo el mueble
-  const floorTex = track(
-    radialTexture([
-      [0, 'rgba(255,170,90,1)'],
-      [0.3, 'rgba(230,130,60,0.45)'],
-      [0.65, 'rgba(160,80,35,0.12)'],
-      [1, 'rgba(0,0,0,0)'],
-    ]),
-  );
-  const floorMat = track(
-    new THREE.MeshBasicMaterial({
-      map: floorTex,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    }),
-  );
-  const floorGeo = track(new THREE.PlaneGeometry(7.2, 3.4));
-  const floor = new THREE.Mesh(floorGeo, floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.set(0, 0.003, 0.45);
-  floor.renderOrder = 0;
-  group.add(floor);
-
-  const front = new THREE.DirectionalLight('#FFD6A0', 0.16);
-  front.position.set(0.8, 3.2, 6);
-  front.target.position.set(0, 2.0, 0);
-  group.add(front);
-  group.add(front.target);
-
-  const haloTex = track(
-    radialTexture([
-      [0, 'rgba(255,210,150,0.9)'],
-      [0.35, 'rgba(255,190,120,0.35)'],
-      [1, 'rgba(255,170,90,0)'],
-    ]),
-  );
-  const haloMats: THREE.MeshBasicMaterial[] = [];
-  for (let i = 0; i < 4; i++) {
-    const hm = track(
-      new THREE.MeshBasicMaterial({
-        map: haloTex,
-        transparent: true,
-        opacity: 0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    );
-    haloMats.push(hm);
-    const hg = track(new THREE.PlaneGeometry(3.4, 0.4));
-    const hmesh = new THREE.Mesh(hg, hm);
-    hmesh.position.set(0, compCeil[i] - 0.1, 0.37);
-    hmesh.renderOrder = 3;
-    group.add(hmesh);
-  }
-
-  const lights = [0, 0, 0, 0];
-  const tmp = new THREE.Color();
+  const aim = (k: number, i: number) => {
+    const s = slots[i];
+    const sp = spots[k];
+    const ceil = compCeil[fx[i].shelf];
+    sp.position.set(s.x, ceil - 0.03, 0.3);
+    sp.target.position.set(s.x, s.y + 0.3, 0.02);
+    sp.distance = (ceil - s.y) * 1.2;
+    owner[k] = i;
+  };
 
   return {
     group,
@@ -494,22 +442,38 @@ export function createCabinet(env: THREE.Texture): Cabinet {
       doors[0].rotation.y = -Math.min(1, Math.max(0, l)) * OPEN_ANGLE;
       doors[1].rotation.y = Math.min(1, Math.max(0, r)) * OPEN_ANGLE;
     },
-    setShelfLight(i, value) {
-      if (i < 0 || i > 3) return;
+    setTrophyLight(i, value) {
+      const f = fx[i];
+      if (!f) return;
       const v = Math.min(1, Math.max(0, value));
-      lights[i] = v;
-      for (const sp of spots[i]) sp.intensity = v * SPOT_INTENSITY;
-      glows[i].opacity = v * 0.3;
-      haloMats[i].opacity = v * 0.45;
-      blobMats[i].opacity = v * 0.9;
-      tmp.copy(stripOff).lerp(stripOn, v);
-      stripMats[i].color.copy(tmp);
-      const avg = (lights[0] + lights[1] + lights[2] + lights[3]) / 4;
-      floorMat.opacity = 0.32 * avg;
-      front.intensity = 0.16 + 0.9 * avg;
+      vals[i] = v;
+      let k = owner.indexOf(i);
+      if (v > 0 && k < 0) {
+        k = owner.indexOf(-1);
+        if (k < 0) {
+          // roba el foco del trofeo mas debil
+          let w = Infinity;
+          owner.forEach((o, j) => {
+            if (vals[o] < w) {
+              w = vals[o];
+              k = j;
+            }
+          });
+          spots[k].intensity = 0;
+        }
+        aim(k, i);
+      }
+      if (k >= 0) {
+        spots[k].intensity = v * SPOT_INTENSITY;
+        if (v === 0) owner[k] = -1;
+      }
+      f.glow.opacity = v * 0.5;
+      f.pool.opacity = v * 0.55;
+      f.shadow.opacity = v * 0.9;
+      for (const m of f.meshes) m.visible = v > 0.001;
     },
     dispose() {
-      for (const sp of spots.flat()) sp.dispose();
+      for (const sp of spots) sp.dispose();
       for (const d of disposables) d.dispose();
       group.removeFromParent();
       group.clear();

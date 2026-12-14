@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { TROPHIES, unlocked } from '../data/trophies';
-import { CodeField } from './CodeField';
+import { TROPHIES, answered } from '../data/trophies';
+import { AnswerField } from './AnswerField';
 import { C, MARGEN, SANS, SERIF, web } from '../theme';
-import { ENTRADILLA, TITULO } from './Hero';
+
+const TITULO = 'La vitrina de Messi';
+const ENTRADILLA = 'Ocho Balones de Oro, seis Botas de Oro, cuatro Champions y un Mundial.';
 
 // sin WebGL: lista legible de los 19 trofeos
 export function Fallback() {
@@ -17,7 +19,7 @@ export function Fallback() {
       <View role="list" style={s.list}>
         {TROPHIES.map((t, i) => (
           <View key={t.id} role="listitem" style={s.item}>
-            {unlocked.has(t.id) ? (
+            {answered.has(t.id) ? (
               <>
                 <Text role="heading" aria-level={2} style={s.title}>
                   {t.title}
@@ -30,11 +32,11 @@ export function Fallback() {
                 <Text role="heading" aria-level={2} style={s.title}>
                   {`Trofeo ${i + 1} de ${TROPHIES.length}`}
                 </Text>
-                <Text style={s.desc}>Escribe el código de cuatro cifras para verlo.</Text>
-                <CodeField
-                  code={t.code}
+                <Text style={s.question}>{t.question}</Text>
+                <AnswerField
+                  question={t.question}
                   onSuccess={() => {
-                    unlocked.add(t.id);
+                    answered.add(t.id);
                     bump((n) => n + 1);
                   }}
                 />
@@ -53,6 +55,7 @@ const s = StyleSheet.create({
   lead: web({ fontFamily: SANS, color: C.hueso, fontSize: 20, lineHeight: '1.45' }),
   list: web({ gap: 32, marginTop: 24 }),
   item: web({ gap: 6 }),
+  question: web({ fontFamily: SERIF, fontWeight: '400', color: C.hueso, fontSize: 24, lineHeight: '1.15' }),
   title: web({ fontFamily: SERIF, fontWeight: '400', color: C.hueso, fontSize: 28, lineHeight: '1.1' }),
   fact: web({ fontFamily: SANS, fontWeight: '600', color: C.laton, fontSize: 17 }),
   desc: web({ fontFamily: SANS, color: C.hueso, fontSize: 17, lineHeight: '1.55', maxWidth: '46ch' }),

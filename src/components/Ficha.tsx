@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { TROPHIES, unlocked } from '../data/trophies';
-import { CodeField } from './CodeField';
+import { TROPHIES, answered } from '../data/trophies';
+import { AnswerField } from './AnswerField';
 import { C, MARGEN, SANS, SERIF, reduced, web } from '../theme';
 
 interface Props {
@@ -24,7 +24,7 @@ export function Ficha({ openId, instant, portrait, onClose, onStep, onUnlock }: 
   const [, bump] = useState(0);
   const [note, setNote] = useState(''); // anuncio al desbloquear
   const [kb, setKb] = useState(0); // alto del teclado en móvil
-  const locked = shown !== null && !unlocked.has(shown);
+  const locked = shown !== null && !answered.has(shown);
 
   // entrada, cambio y salida
   useEffect(() => {
@@ -84,7 +84,7 @@ export function Ficha({ openId, instant, portrait, onClose, onStep, onUnlock }: 
         e.preventDefault();
         onClose();
       } else if (e.key === 'Tab' && root.current) {
-        const f = Array.from(root.current.querySelectorAll<HTMLElement>('button:not([disabled]), input, [tabindex="0"]'));
+        const f = Array.from(root.current.querySelectorAll<HTMLElement>('button:not([disabled]), textarea, [tabindex="0"]'));
         if (!f.length) return;
         const i = f.indexOf(document.activeElement as HTMLElement);
         const next = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : i === f.length - 1 ? 0 : i + 1;
@@ -99,7 +99,7 @@ export function Ficha({ openId, instant, portrait, onClose, onStep, onUnlock }: 
   if (!shown) return null;
   const idx = TROPHIES.findIndex((t) => t.id === shown);
   const t = TROPHIES[idx];
-  const panel = portrait ? [s.panelV, kb > 0 && locked ? { bottom: kb } : null] : s.panelH;
+  const panel = portrait ? [s.panelV, locked ? { height: 'auto', maxHeight: '64%', bottom: kb } : null] : s.panelH;
   const anim = {
     opacity: on && !swap ? 1 : 0,
     transform: [{ translateY: on ? 0 : 12 }],
@@ -140,11 +140,10 @@ export function Ficha({ openId, instant, portrait, onClose, onStep, onUnlock }: 
           <View style={s.scroll}>
             {locked ? (
               <>
-                <Text id="ficha-titulo" role="heading" aria-level={2} style={s.title}>
-                  Escribe el código
+                <Text id="ficha-titulo" role="heading" aria-level={2} style={s.question}>
+                  {t.question}
                 </Text>
-                <Text style={s.desc}>Son cuatro cifras. Al acertar se enciende el trofeo.</Text>
-                <CodeField key={t.id} code={t.code} onSuccess={() => success(t.id, t.title)} />
+                <AnswerField key={t.id} question={t.question} onSuccess={() => success(t.id, t.title)} />
               </>
             ) : (
               <>
@@ -203,11 +202,12 @@ const s = StyleSheet.create({
     paddingBottom: 'max(20px, env(safe-area-inset-bottom))',
   }),
   sr: web({ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }),
-  scroll: web({ flexShrink: 1, minHeight: 0, gap: 16, overflow: 'auto', overscrollBehavior: 'contain' }),
+  scroll: web({ flexShrink: 1, minHeight: 0, gap: 16, padding: 6, margin: -6, overflow: 'auto', overscrollBehavior: 'contain' }),
   close: web({ position: 'absolute', top: MARGEN, right: MARGEN, minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: 'center', alignItems: 'center', zIndex: 2, color: C.hueso }),
   help: web({ position: 'absolute', fontFamily: SANS, fontSize: 14, color: C.ceniza }),
   helpH: web({ left: MARGEN, bottom: MARGEN }),
   helpV: web({ left: MARGEN, bottom: 'calc(46% + 8px)' }),
+  question: web({ fontFamily: SERIF, fontWeight: '400', color: C.hueso, fontSize: 'clamp(22px, 2.4vw, 34px)', lineHeight: '1.15' }),
   title: web({ fontFamily: SERIF, fontWeight: '400', color: C.hueso, fontSize: 'clamp(28px, 3.6vw, 54px)', lineHeight: '1.05', letterSpacing: '-0.01em' }),
   fact: web({ fontFamily: SANS, fontWeight: '600', color: C.laton, fontSize: 18, lineHeight: '1.35' }),
   desc: web({ fontFamily: SANS, color: C.hueso, fontSize: 17, lineHeight: '1.55', maxWidth: '46ch' }),

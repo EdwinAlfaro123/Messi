@@ -51,14 +51,14 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture;
 export interface Cabinet {
   group: THREE.Group;
   setDoors(left: number, right: number): void;     // 0 cerrada, 1 abierta
-  setShelfLight(index: number, value: number): void; // 0 apagada, 1 encendida
+  setTrophyLight(index: number, value: number): void; // 0 apagado, 1 encendido (uno por trofeo)
   dispose(): void;
 }
-export function createCabinet(env: THREE.Texture): Cabinet;
+export function createCabinet(env: THREE.Texture, slots: Slot[]): Cabinet;
 
 // src/data/trophies.ts
-export interface Trophy { id: string; kind: TrophyKind; shelf: 0|1|2|3; x: number; year: string; title: string; fact: string; description: string; code: string; }
-export const unlocked: Set<string>; // trofeos desbloqueados en esta sesión
+export interface Trophy { id: string; kind: TrophyKind; shelf: 0|1|2|3; x: number; year: string; title: string; fact: string; description: string; question: string; }
+export const answered: Set<string>; // trofeos respondidos en esta sesión
 export const TROPHIES: Trophy[];
 ```
 
@@ -88,13 +88,10 @@ export const TROPHIES: Trophy[];
 
 ## Textos de la interfaz
 
-- Título (h1): «La vitrina de Messi»
-- Entradilla: «Ocho Balones de Oro, seis Botas de Oro, cuatro Champions y un Mundial.»
-- Botón: «Abrir la vitrina»
-- Paradas: «Un Mundial y cuatro Champions», «Ocho Balones de Oro», «Seis Botas de Oro», final «Elige un trofeo»; apoyo del final: «Pulsa cualquiera para verlo de cerca.»
+- Título (h1, solo para lectores de pantalla): «La vitrina de Messi»
+- Paradas: «Seis Botas de Oro», «Ocho Balones de Oro», «Cuatro Champions», «Un Mundial», final «Elige un trofeo»; apoyo del final: «Pasa el ratón por encima para iluminarlo y pulsa para responder a su pregunta.» (táctil: «Pulsa uno para responder a su pregunta.»)
 - Ficha: botones «Cerrar», «Anterior», «Siguiente»; ayuda «Arrastra para girarlo»
 - Pie (solo al final): «Homenaje hecho por aficionados, sin relación con los organizadores. Modelo del Mundial: World Cup Trophy, de waimus, adaptado (CC BY-SA 4.0). Bota de Oro: zkiumix.» Con enlaces en «World Cup Trophy» y «CC BY-SA 4.0».
-- Código de acceso: título «Escribe el código», apoyo «Son cuatro cifras. Al acertar se enciende el trofeo.», error «Ese código no es. Prueba otra vez.», etiqueta del campo «Código de cuatro cifras».
 - Título de la pestaña: «La vitrina de Messi». Descripción: «Abre la vitrina y mira de cerca los 19 trofeos de Lionel Messi en 3D.»
 
 ## Línea de tiempo (pin + scrub, 10 unidades = 100 % del recorrido)
@@ -112,6 +109,10 @@ export const TROPHIES: Trophy[];
 | Cámara a vista completa | guía | 8,3 | 1,2 | final y pausa |
 | Rótulos | apoyo | con cada parada | 0,35 | fundido corto |
 
-## Código de acceso
+## Pregunta abierta
 
-Pulsar un trofeo bloqueado lo saca de la balda a oscuras (silueta con un contraluz tenue, sin giro). En el sitio de la ficha aparece el campo de cuatro cifras. Al acertar, las luces del visor suben a 1 en 600 ms, el panel pasa a la ficha y se activan arrastre y autogiro. El estado se guarda en memoria hasta recargar.
+Pulsar un trofeo lo saca de la balda iluminado y baja a silueta en 300 ms mientras aparece su pregunta (campo `question`) con un cuadro de texto y «Responder». Vale cualquier texto con algún carácter que no sea espacio; vacío: «Escribe algo antes de responder.». La respuesta no se guarda. Al responder, el trofeo se enciende en 600 ms, se activan arrastre y autogiro y el panel pasa a la ficha. Lo respondido vive en `answered` (memoria) hasta recargar.
+
+## Luz y orden
+
+La vitrina se abre apagada. Cada trofeo tiene sus materiales (`envMapIntensity` 0,04 + 0,96·luz) y su luz, que sube con el ratón, el foco o el dedo (~220 ms) y baja (~350 ms). El orden de `TROPHIES` es: botas, balones, Champions y Mundial. Con Tab llegan los 19 desde el principio; al enfocar uno que no se ve, la página se desplaza a su parada.

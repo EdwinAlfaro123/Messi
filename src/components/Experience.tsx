@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { TROPHIES } from '../data/trophies';
 import type { Stage } from '../three/stage';
 import { isPortrait } from '../layout';
@@ -7,7 +7,6 @@ import { C, SANS, reduced, web } from '../theme';
 import { Captions } from './Captions';
 import { Fallback } from './Fallback';
 import { Ficha } from './Ficha';
-import { Hero } from './Hero';
 
 const layer = { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' } as const;
 
@@ -18,13 +17,11 @@ export function Experience() {
   const [unsupported, setUnsupported] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [instant, setInstant] = useState(false);
-  const pending = useRef(!!(window as any).__pre); // «Abrir la vitrina» pulsado antes de que cargue el escenario
 
   const stage = useRef<Stage | null>(null);
   const els = useRef({
     stage: null as HTMLElement | null,
     scene: null as HTMLElement | null,
-    hero: null as HTMLElement | null,
     caps: [] as (HTMLElement | null)[],
     layer: null as HTMLElement | null,
     label: null as HTMLElement | null,
@@ -35,8 +32,8 @@ export function Experience() {
   const e = els.current;
 
   useEffect(() => {
-    const { canvas, stage: stageEl, scene, hero, label, grab } = e;
-    if (!canvas || !stageEl || !scene || !hero || !label || !grab) return;
+    const { canvas, stage: stageEl, scene, label, grab } = e;
+    if (!canvas || !stageEl || !scene || !label || !grab) return;
     let dead = false;
     let s: Stage | null = null;
     import('../three/stage')
@@ -47,7 +44,6 @@ export function Experience() {
             canvas,
             stage: stageEl,
             scene,
-            hero,
             captions: e.caps as HTMLElement[],
             buttons: e.btns as HTMLButtonElement[],
             label,
@@ -61,7 +57,6 @@ export function Experience() {
           },
         );
         stage.current = s;
-        if (pending.current) s.scrollToEnd();
       })
       .catch(() => !dead && setUnsupported(true));
     return () => {
@@ -75,7 +70,7 @@ export function Experience() {
   const wasOpen = useRef(false);
   useEffect(() => {
     const root = document.documentElement;
-    const inert = [e.hero, e.layer, ...e.caps];
+    const inert = [e.layer, ...e.caps];
     inert.forEach((n) => n && ((n as any).inert = !!openId));
     if (openId) {
       root.style.overflow = 'hidden';
@@ -106,11 +101,9 @@ export function Experience() {
         ref={((n: HTMLElement | null) => (e.stage = n)) as any}
         style={[s.stage, reduced ? s.stageFlow : s.stagePin]}
       >
-        <Hero
-          portrait={portrait}
-          setRef={(n) => (e.hero = n)}
-          onOpen={() => (stage.current ? stage.current.scrollToEnd() : (pending.current = true))}
-        />
+        <Text role="heading" aria-level={1} style={s.sr}>
+          La vitrina de Messi
+        </Text>
         <View ref={((n: HTMLElement | null) => (e.scene = n)) as any} style={reduced ? s.sceneFlow : s.scenePin}>
           <canvas
             ref={(n) => {
@@ -130,10 +123,8 @@ export function Experience() {
                 ref={(n) => void (e.btns[i] = n)}
                 type="button"
                 aria-label={t.title}
-                disabled
                 data-vitrina="trofeo"
                 data-on="0"
-                style={{ pointerEvents: 'auto' }}
               />
             ))}
             <div
@@ -151,7 +142,11 @@ export function Experience() {
             />
           </div>
           <div ref={(n) => void (e.grab = n)} style={{ ...layer, touchAction: 'none', pointerEvents: 'none' }} />
-          <Captions setRef={(i, n) => (e.caps[i] = n)} />
+          <div
+            style={{ ...layer, pointerEvents: 'none', opacity: openId ? 0 : 1, transition: reduced ? 'none' : 'opacity 150ms var(--ease-out)' }}
+          >
+            <Captions setRef={(i, n) => (e.caps[i] = n)} />
+          </div>
         </View>
         <Ficha openId={openId} instant={instant} portrait={portrait} onClose={close} onStep={step}
           onUnlock={(id) => stage.current?.unlock(id)} />
@@ -161,6 +156,7 @@ export function Experience() {
 }
 
 const s = StyleSheet.create({
+  sr: web({ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }),
   wrap: web({ display: 'block', backgroundColor: C.negro }),
   stage: web({ position: 'relative', backgroundColor: C.negro }),
   stagePin: web({ height: '100svh', overflow: 'hidden' }),

@@ -54,7 +54,6 @@
         scrollbar-color: var(--ceniza-oscura) var(--negro);
       }
       ::selection { background: var(--laton); color: var(--negro); }
-      [data-vitrina='codigo']::selection { background: transparent; }
       body {
         font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
         -webkit-font-smoothing: antialiased;
@@ -75,6 +74,9 @@
       }
       [data-vitrina~='boton']:active { transform: scale(0.97); }
       [data-vitrina='trofeo'] {
+        width: 44px;
+        height: 44px;
+        pointer-events: none;
         position: absolute;
         left: 0;
         top: 0;
@@ -84,10 +86,14 @@
         background: transparent;
         color: transparent;
         cursor: pointer;
-        visibility: hidden;
         -webkit-tap-highlight-color: transparent;
       }
-      [data-vitrina='trofeo'][data-on='1'] { visibility: visible; }
+      [data-vitrina='trofeo'][data-on='1'] { pointer-events: auto; }
+      [data-vitrina~='apoyo-tactil'] { display: none !important; }
+      @media (hover: none) {
+        [data-vitrina~='apoyo-raton'] { display: none !important; }
+        [data-vitrina~='apoyo-tactil'] { display: flex !important; }
+      }
       [data-vitrina='etiqueta'] {
         position: absolute;
         left: 0;
@@ -98,35 +104,11 @@
         white-space: nowrap;
       }
       [data-vitrina='etiqueta'][data-on='1'] { opacity: 1; }
+      [data-vitrina='respuesta']:focus-visible { outline: none !important; border-color: var(--laton) !important; box-shadow: inset 0 0 0 1px var(--laton); }
       [data-vitrina~='boton']:disabled { opacity: 0.4; cursor: default; }
       @media (hover: hover) and (pointer: fine) {
         [data-vitrina~='primario']:hover { background-color: var(--laton-claro) !important; }
         [data-vitrina~='secundario']:hover { color: var(--laton) !important; }
-      }
-      /* primer pintado: mismas medidas que el Hero de React */
-      .pre { position: relative; height: 100svh; overflow: hidden; background: var(--negro); }
-      .pre-hero {
-        position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 46%;
-        box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
-        padding: 0 var(--margen); gap: 24px;
-      }
-      .pre h1 {
-        margin: 0; font: 400 clamp(44px, 8vw, 96px) / 0.98 'Young Serif', Georgia, serif;
-        letter-spacing: -0.02em; color: var(--hueso); text-wrap: balance;
-      }
-      .pre p { margin: 0; font-size: clamp(17px, 1.6vw, 22px); line-height: 1.45; max-width: 36ch; color: var(--hueso); }
-      .pre-btn {
-        align-self: flex-start; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center;
-        min-height: 52px; padding: 0 30px; border-radius: 999px; background: var(--laton);
-        border: 0; font: 600 17px 'Hanken Grotesk Variable', system-ui, sans-serif; color: var(--negro); cursor: pointer;
-      }
-      .pre-aviso { color: var(--ceniza); font-size: 15px; }
-      @media (max-width: 819.98px), (max-aspect-ratio: 11/10) {
-        .pre-hero { bottom: auto; right: 0; width: auto; justify-content: flex-start; padding-top: clamp(32px, 9vh, 80px); }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .pre { height: auto; min-height: 100svh; }
-        .pre-hero { position: relative; width: auto; max-width: 900px; padding-top: clamp(32px, 8vh, 80px); padding-bottom: clamp(20px, 4vh, 40px); }
       }
       @media (prefers-reduced-motion: reduce) {
         [data-vitrina] { transition: none !important; }
@@ -135,15 +117,10 @@
     </style>
   </head>
   <body>
-    <div id="root">
-      <div class="pre">
-        <div class="pre-hero">
-          <h1>La vitrina de Messi</h1>
-          <p>Ocho Balones de Oro, seis Botas de Oro, cuatro Champions y un Mundial.</p>
-          <button type="button" class="pre-btn" onclick="window.__pre=1">Abrir la vitrina</button>
-          <noscript><p class="pre-aviso">Necesitas activar JavaScript para ver la vitrina en 3D.</p></noscript>
-        </div>
-      </div>
-    </div>
+    <div id="root"></div>
+    <noscript>
+      <h1 style="font-family: 'Young Serif', Georgia, serif; font-weight: 400; margin: 0; padding: 24px">La vitrina de Messi</h1>
+      <p style="padding: 0 24px; color: var(--ceniza)">Necesitas activar JavaScript para ver la vitrina en 3D.</p>
+    </noscript>
   </body>
 </html>

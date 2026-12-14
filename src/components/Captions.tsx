@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { C, MARGEN, SANS, SERIF, web } from '../theme';
 
-const STOPS = ['Un Mundial y cuatro Champions', 'Ocho Balones de Oro', 'Seis Botas de Oro', 'Elige un trofeo'];
+const STOPS = ['Seis Botas de Oro', 'Ocho Balones de Oro', 'Cuatro Champions', 'Un Mundial', 'Elige un trofeo'];
 
 // enlaces que siguen pulsables aunque el rótulo no reciba clics
 const link = (href: string) => ({ href, hrefAttrs: { target: '_blank', rel: 'noopener' } }) as object;
@@ -20,9 +20,14 @@ export function Captions({ setRef }: { setRef: (i: number, el: HTMLElement | nul
           <Text role="heading" aria-level={2} style={s.title}>
             {t}
           </Text>
-          {i === 3 && (
+          {i === 4 && (
             <>
-              <Text style={s.support}>Pulsa cualquiera para verlo de cerca.</Text>
+              <Text style={s.support} {...({ dataSet: { vitrina: 'apoyo-raton' } } as object)}>
+                Pasa el ratón por encima para iluminarlo y pulsa para responder a su pregunta.
+              </Text>
+              <Text style={s.support} {...({ dataSet: { vitrina: 'apoyo-tactil' } } as object)}>
+                Pulsa uno para responder a su pregunta.
+              </Text>
               <Text style={s.legal}>
                 Homenaje hecho por aficionados, sin relación con los organizadores. Modelo del Mundial:{' '}
                 <Text {...link('https://sketchfab.com/3d-models/world-cup-trophy-c4ae2dd470194a81b856ad84620d8beb')} style={s.link}>
