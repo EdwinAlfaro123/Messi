@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "La vitrina de Messi",
+    "slug": "TEAMO",
+    "version": "1.0.0",
+    "platforms": ["web"],
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#000000",
+    "web": {
+      "output": "single",
+      "backgroundColor": "#000000"
+    }
+  }
+}
